@@ -5,31 +5,37 @@ public class Main {
     public static void main(String[] args) {
         Scanner scanner = new Scanner(System.in);
 
-        String[] strings = scanner.nextLine().split(" ");
+        String[] strings = scanner.nextLine().strip().split("\\s+");
         int size = Integer.parseInt(strings[0]);
         int edges = Integer.parseInt(strings[1]);
+        if (size < 1 || edges < 0) {
+            throw new IllegalArgumentException("Enter a positive vertex count and a nonnegative edge count.");
+        }
         Graph graph = new Graph(size);
-        String[] nodes = scanner.nextLine().split(" ");
+        String[] nodes = scanner.nextLine().strip().split("\\s+");
+        if (nodes.length != size) {
+            throw new IllegalArgumentException("The vertex count must match the number of labels.");
+        }
         int startNode = Integer.parseInt(nodes[0]);
 
         graph.addNodes(nodes);
 
         for (int i = 0; i < edges; i++) {
-            graph.addEdge(scanner.nextLine().split(" "));
+            graph.addEdge(scanner.nextLine().strip().split("\\s+"));
         }
 
         graph.dijkstraForGraph(startNode);
         ArrayList<Node> dfs = graph.DFS(startNode);
-        while (true) {
+        while (scanner.hasNext()) {
             String command = scanner.next();
             if (command.equals("test")) {
                 printDFS(graph.DFS(startNode));
             }else if (command.equals("join")){
-                graph.addAttend(scanner.next());
-                graph.showFairest(dfs,graph.findMinimumDistance(dfs));
+                graph.addAttend(scanner.next(), dfs);
+                graph.showFairest(dfs);
             }else if (command.equals("left")) {
                 graph.removeAttend(scanner.next());
-                graph.showFairest(dfs,graph.findMinimumDistance(dfs));
+                graph.showFairest(dfs);
             }
             else if (command.equals("exit")) {
                 break;
@@ -47,14 +53,12 @@ public class Main {
 }
 
 class Graph {
-    private int size;
     private NodeAdapter[] adjacencyList;
     private ArrayList<Node> attendees;
 
     public Graph(int size) {
-        this.size = size;
         this.adjacencyList = new NodeAdapter[Hash.calculateSize(size)];
-        for (int i = 0; i < size; i++) {
+        for (int i = 0; i < adjacencyList.length; i++) {
             adjacencyList[i] = new NodeAdapter();
         }
         attendees = new ArrayList<>();
@@ -68,8 +72,11 @@ class Graph {
     }
 
     private void addNodeToList(int nodeNumber) {
-        Node node = new Node(nodeNumber);
         int hash = Hash.hash(nodeNumber);
+        if (findNode(hash, nodeNumber) != null) {
+            throw new IllegalArgumentException("Duplicate vertex: " + nodeNumber);
+        }
+        Node node = new Node(nodeNumber);
         adjacencyList[hash].getNodes().add(node);
     }
 
@@ -102,6 +109,9 @@ class Graph {
         int first = Integer.parseInt(data[0]);
         int end = Integer.parseInt(data[1]);
         int weight = Integer.parseInt(data[2]);
+        if (weight < 0) {
+            throw new IllegalArgumentException("Dijkstra's algorithm requires nonnegative edge weights.");
+        }
         addEdgeToBothNodes(first, end, weight);
         addEdgeToBothNodes(end, first, weight);
     }
@@ -109,19 +119,20 @@ class Graph {
     private void addEdgeToBothNodes(int first, int end, int weight) {
         int hashFirst = Hash.hash(first);
         Node temp = findNode(hashFirst, first);
+        if (temp == null) {
+            throw new IllegalArgumentException("Unknown vertex: " + first);
+        }
         temp.addNewEdge(end, weight);
     }
 
     public Node findNode(int hash, int first) {
         NodeAdapter nodeAdapter = adjacencyList[hash];
-        Node temp = null;
-        for (int i = 0; i < nodeAdapter.getNodes().size(); i++) {
-            temp = nodeAdapter.getNodes().get(i);
-            if (temp.getNodeNumber() == first) {
-                break;
+        for (Node node : nodeAdapter.getNodes()) {
+            if (node.getNodeNumber() == first) {
+                return node;
             }
         }
-        return temp;
+        return null;
     }
 
     public void dijkstra(int startNode) {
@@ -130,24 +141,25 @@ class Graph {
         DijkstraResultAdaptor[] dijkstraResultAdaptor = curr.getDijkstraResult();
         HashMap<Integer, Boolean> visited = new HashMap<>();
         for (Node n : nodes) {
-            dijkstraResultAdaptor[Hash.hash(n.getNodeNumber())].addPair(new Pair(n.getNodeNumber(), Integer.MAX_VALUE));
+            dijkstraResultAdaptor[Hash.hash(n.getNodeNumber())].addPair(new Pair(n.getNodeNumber(), Long.MAX_VALUE));
             visited.put(n.getNodeNumber(), false);
         }
         dijkstraResultAdaptor[Hash.hash(curr.getNodeNumber())].findPair(curr.getNodeNumber()).setValue(0);
         visited.put(curr.getNodeNumber(), true);
         for (Edge e : curr.getEdges()) {
-            dijkstraResultAdaptor[Hash.hash(e.getEnd())].findPair(e.getEnd()).setValue(e.getWeight());
+            Pair distance = dijkstraResultAdaptor[Hash.hash(e.getEnd())].findPair(e.getEnd());
+            distance.setValue(Math.min(distance.getValue(), e.getWeight()));
         }
 
-        for (int i = 0; i < size-1; i++) {
+        for (int i = 0; i < nodes.size() - 1; i++) {
             int minimumNode = curr.minimum(visited);
             visited.put(minimumNode,true);
             Node node = findNode(Hash.hash(minimumNode),minimumNode);
-            int weight = dijkstraResultAdaptor[Hash.hash(minimumNode)].findPair(minimumNode).getValue();
+            long weight = dijkstraResultAdaptor[Hash.hash(minimumNode)].findPair(minimumNode).getValue();
             for (Edge e:node.getEdges()) {
                 int connector = e.getWeight();
-                if (connector+weight < dijkstraResultAdaptor[Hash.hash(e.getEnd())].findPair(e.getEnd()).getValue()){
-                    dijkstraResultAdaptor[Hash.hash(e.getEnd())].findPair(e.getEnd()).setValue(connector+weight);
+                if (connector + weight < dijkstraResultAdaptor[Hash.hash(e.getEnd())].findPair(e.getEnd()).getValue()){
+                    dijkstraResultAdaptor[Hash.hash(e.getEnd())].findPair(e.getEnd()).setValue(connector + weight);
                 }
             }
         }
@@ -160,57 +172,61 @@ class Graph {
         }
     }
 
-    public void addAttend(String nodeNumber){
-        int temp = Integer.parseInt(nodeNumber);
-        attendees.add(findNode(Hash.hash(temp),temp));
-    }
-    public void removeAttend(String nodeNumber){
-        int temp = Integer.parseInt(nodeNumber);
-        attendees.remove(findNode(Hash.hash(temp), temp));
+
+    public void addAttend(String nodeNumber, List<Node> reachable) {
+        int number = Integer.parseInt(nodeNumber);
+        Node node = findNode(Hash.hash(number), number);
+        if (reachable.contains(node) && !attendees.contains(node)) {
+            attendees.add(node);
+        }
     }
 
-    public float calculateFairness(Node node){
-        int i = 0;
-        int hash = Hash.hash(node.getNodeNumber());
-        int nodeNumber = node.getNodeNumber();
-        int temp = 0;
-        while (i < attendees.size()){
-            for (int j = i+1; j <attendees.size() ; j++) {
-                temp += Math.abs(attendees.get(i).getDijkstraResult()[hash].findPair(nodeNumber).getValue()-
-                        attendees.get(j).getDijkstraResult()[hash].findPair(nodeNumber).getValue());
-            }
-            i++;
-        }
-        return (float) temp/attendees.size();
+    public void removeAttend(String nodeNumber) {
+        int number = Integer.parseInt(nodeNumber);
+        attendees.remove(findNode(Hash.hash(number), number));
     }
 
-    public float findMinimumDistance(ArrayList<Node> dfs){
-        float min = Float.MAX_VALUE;
-        float temp = 0;
-        for (Node n:dfs) {
-            if (attendees.contains(n)){
-                continue;
-            }
-            temp = calculateFairness(n);
-            if (temp<min){
-                min = temp;
-            }
-        }
-        return min;
+    private long distanceFrom(Node attendee, Node candidate) {
+        int nodeNumber = candidate.getNodeNumber();
+        return attendee.getDijkstraResult()[Hash.hash(nodeNumber)].findPair(nodeNumber).getValue();
     }
 
-    public void showFairest(ArrayList<Node> dfs,float min){
-        for (Node n:dfs) {
-            // Suppose it is not in full nodes of cafes
-            if (attendees.contains(n)){
-                continue;
-            }
-            if (calculateFairness(n) == min){
-                System.out.print(n.getNodeNumber()+" ");
+    private long calculateFairness(Node candidate) {
+        long difference = 0;
+        for (int i = 0; i < attendees.size(); i++) {
+            long distance = distanceFrom(attendees.get(i), candidate);
+            for (int j = i + 1; j < attendees.size(); j++) {
+                difference += Math.abs(distance - distanceFrom(attendees.get(j), candidate));
             }
         }
-        System.out.println();
+        return difference;
     }
+
+    public void showFairest(List<Node> reachable) {
+        List<Integer> result = new ArrayList<>();
+        long best = Long.MAX_VALUE;
+        if (!attendees.isEmpty()) {
+            for (Node node : reachable) {
+                if (attendees.contains(node)) {
+                    continue;
+                }
+                long score = calculateFairness(node);
+                if (score < best) {
+                    best = score;
+                    result.clear();
+                }
+                if (score == best) {
+                    result.add(node.getNodeNumber());
+                }
+            }
+        }
+        StringJoiner line = new StringJoiner(" ");
+        for (int node : result) {
+            line.add(Integer.toString(node));
+        }
+        System.out.println(line);
+    }
+
 }
 
 class DijkstraResultAdaptor {
@@ -270,7 +286,7 @@ class Node {
     }
 
     public int minimum(HashMap<Integer, Boolean> visited) {
-        int temp = Integer.MAX_VALUE;
+        long temp = Long.MAX_VALUE;
         int nodeNumber = 0;
         for (DijkstraResultAdaptor Adapt : dijkstraResult) {
             for (Pair p : Adapt.getDijkstraResult()) {
@@ -329,9 +345,9 @@ class NodeAdapter {
 
 class Pair {
     private int nodeNumber;
-    private int value;
+    private long value;
 
-    public Pair(int nodeNumber, int value) {
+    public Pair(int nodeNumber, long value) {
         this.nodeNumber = nodeNumber;
         this.value = value;
     }
@@ -340,7 +356,7 @@ class Pair {
         return nodeNumber;
     }
 
-    public int getValue() {
+    public long getValue() {
         return value;
     }
 
@@ -348,7 +364,7 @@ class Pair {
         this.nodeNumber = nodeNumber;
     }
 
-    public void setValue(int value) {
+    public void setValue(long value) {
         this.value = value;
     }
 
