@@ -1,163 +1,133 @@
+#include <ctype.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
-#include <string.h>
 #include <stdlib.h>
-#include <stdbool.h>
+#include <string.h>
 
 #define MAX_QUEUE_SIZE 50000
 
-typedef struct {
+typedef struct Node {
     int data;
+    struct Node *previous;
     struct Node *next;
 } Node;
 
-Node *createNode(int data) {
-    Node *temp = (Node *) malloc(sizeof(Node));
-    temp->data = data;
-    temp->next = NULL;
-    return temp;
-}
+typedef struct {
+    Node *first;
+    Node *last;
+    size_t size;
+    int reversed;
+} Deque;
 
-int size(Node *head) {
-    int size = 0;
-    Node *temp = head;
-    if (temp != NULL) {
-        while (temp != NULL) {
-            temp = temp->next;
-            size++;
-        }
+static int parse_integer(const char *text, int *result) {
+    char *end;
+    errno = 0;
+    long value = strtol(text, &end, 10);
+    if (text == end || errno == ERANGE || value < INT_MIN || value > INT_MAX) {
+        return 0;
     }
-    return size;
+    while (isspace((unsigned char)*end)) {
+        end++;
+    }
+    if (*end != '\0') {
+        return 0;
+    }
+    *result = (int)value;
+    return 1;
 }
 
-void addFront(Node **head, int data) {
-    if (size(*head) == MAX_QUEUE_SIZE) {
-        printf("No more space :(\n");
+static int add(Deque *deque, int data, int at_front) {
+    if (deque->size == MAX_QUEUE_SIZE) {
+        puts("No more space :(");
+        return 1;
+    }
+    Node *node = malloc(sizeof *node);
+    if (node == NULL) {
+        fputs("Could not allocate a queue entry.\n", stderr);
+        return 0;
+    }
+    *node = (Node){.data = data};
+    if (deque->size == 0) {
+        deque->first = node;
+        deque->last = node;
+    } else if (at_front != deque->reversed) {
+        node->next = deque->first;
+        deque->first->previous = node;
+        deque->first = node;
+    } else {
+        node->previous = deque->last;
+        deque->last->next = node;
+        deque->last = node;
+    }
+    deque->size++;
+    return 1;
+}
+
+static void take(Deque *deque, int from_front) {
+    Node *node = from_front != deque->reversed ? deque->first : deque->last;
+    if (node == NULL) {
+        puts("No job :)");
         return;
     }
-    Node *temp = createNode(data);
-    if (head == NULL) {
-        *head = temp;
+    if (node->previous == NULL) {
+        deque->first = node->next;
     } else {
-        temp->next = *head;
-        *head = temp;
+        node->previous->next = node->next;
     }
+    if (node->next == NULL) {
+        deque->last = node->previous;
+    } else {
+        node->next->previous = node->previous;
+    }
+    printf("%d\n", node->data);
+    free(node);
+    deque->size--;
 }
 
-void addEnd(Node **head, int data) {
-    if (size(*head) == MAX_QUEUE_SIZE) {
-        printf("No more space :(\n");
-        return;
+static int handle_command(Deque *deque, char *line) {
+    char *command = strtok(line, " \t\r\n");
+    if (command == NULL) {
+        return 0;
     }
-    Node *temp = createNode(data);
-    if (*head == NULL) {
-        *head = temp;
-    } else {
-        Node *current = *head;
-        while (current->next != NULL) {
-            current = current->next;
+    switch (command[0]) {
+        case 'b': take(deque, 0); return 1;
+        case 'f': take(deque, 1); return 1;
+        case 'r': deque->reversed = !deque->reversed; return 1;
+        case 't':
+        case 'p': {
+            int data;
+            char *value = strtok(NULL, "\r\n");
+            return value != NULL && parse_integer(value, &data) &&
+                   add(deque, data, command[0] == 't');
         }
-        current->next = temp;
+        default: return 0;
     }
 }
 
-void reverse(Node **head) {
-    if (size(*head) == 0 || size(*head) == 1) { return; }
-    Node *prev = NULL;
-    Node *current = *head;
-    Node *next = NULL;
-    while (current != NULL) {
-        next = current->next;
-        current->next = prev;
-        prev = current;
-        current = next;
+int main(void) {
+    Deque deque = {0};
+    char line[256];
+    int requests;
+    if (fgets(line, sizeof line, stdin) == NULL || !parse_integer(line, &requests) || requests < 0) {
+        fputs("Enter a nonnegative command count.\n", stderr);
+        return EXIT_FAILURE;
     }
-    *head = prev;
-}
-
-void deleteFront(Node **head) {
-    Node *temp = NULL;
-    temp = *head;
-    if (size(*head) == 1) {
-        *head = NULL;
-    } else {
-        *head = temp->next;
-    }
-    printf("%d\n",temp->data);
-    free(temp);
-}
-
-void deleteEnd(Node **head) {
-    Node *temp = NULL;
-    temp = *head;
-    if (size(*head) == 1) {
-        *head = NULL;
-    } else {
-        Node *current = *head;
-        Node *nextCurr = current->next;
-        while (nextCurr->next != NULL) {
-            current = current->next;
-            nextCurr = nextCurr->next;
-        }
-        current->next = NULL;
-        temp = nextCurr;
-    }
-    printf("%d\n", temp->data);
-    free(temp);
-}
-
-void back(Node **head) {
-    if (size(*head) == 0) {
-        printf("No job :)\n");
-    } else {
-        deleteEnd(head);
-    }
-}
-
-void front(Node **head) {
-    if (size(*head) == 0) {
-        printf("No job :)\n");
-    } else {
-        deleteFront(head);
-    }
-}
-
-void printList(Node *head) {
-    Node *temp = head;
-    while (temp != NULL) {
-        printf("%d\t", temp->data);
-        temp = temp->next;
-    }
-    printf("\n");
-}
-
-
-void processOnInputs(Node **head) {
-    int requests = 0;
-    char input[256] ;
-    char *tokenize = NULL;
-
-    scanf("%d", &requests);
-    getchar();
-    for (int i = 0; i <requests ; i++) {
-        gets(input);
-        if (input[0] == 'b'){
-            back(head);
-        } else if (input[0] == 'f'){
-            front(head);
-        } else if (input[0] == 'r'){
-            reverse(head);
-        } else{
-            tokenize = strtok(input," ");
-            if (tokenize[0] == 't'){
-                addFront(head,atoi(strtok(NULL, " ")));
-            } else if (tokenize[0] == 'p'){
-                addEnd(head , atoi(strtok(NULL , " ")));
-            }
+    int status = EXIT_SUCCESS;
+    for (int i = 0; i < requests; i++) {
+        if (fgets(line, sizeof line, stdin) == NULL ||
+            (strchr(line, '\n') == NULL && !feof(stdin)) ||
+            !handle_command(&deque, line)) {
+            fprintf(stderr, "Invalid or missing command at line %d.\n", i + 2);
+            status = EXIT_FAILURE;
+            break;
         }
     }
-}
-
-int main() {
-    Node *head = NULL;
-    processOnInputs(&head);
+    Node *node = deque.first;
+    while (node != NULL) {
+        Node *next = node->next;
+        free(node);
+        node = next;
+    }
+    return status;
 }

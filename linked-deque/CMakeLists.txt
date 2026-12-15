@@ -1,6 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(algorithm C)
+project(linked_deque LANGUAGES C)
 
-set(CMAKE_C_STANDARD 99)
-
-add_executable(algorithm main.c)
+add_executable(linked-deque main.c)
+set_target_properties(linked-deque PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
