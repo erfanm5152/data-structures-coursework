@@ -8,3 +8,7 @@ java -cp build/queue QueueWithTwoStacks
 ```
 
 ![The sample program dequeues 10, 20, and 30 in order](sample.png)
+
+## Example trace
+
+After pushing 10, 20 and 30, the main stack's top is 30. Moving those values to the helper stack puts 10 on top, so it is the first item removed. Moving the other values back restores the original representation, allowing the next operation to return 20. The same transfer also explains why one removal is linear in the current queue size.

@@ -2,6 +2,10 @@
 
 A C99 job queue with insertion and removal at both ends. The deque uses a doubly linked list. Keeping both ends and a direction flag makes insertion, removal, and reversal constant-time.
 
+## Problem and solution
+
+Support insertion and removal at either end and reverse the logical queue without visiting every node. Store links in both directions, maintain head and tail references, and use one direction flag to map logical front and back to physical endpoints. For example, reversing the order `10, 20, 30` lets the next front removal return `30` while all internal node links retain their physical order.
+
 ## Build and run
 
 From the repository root on Windows with a C compiler and CMake 3.16 or later:
